@@ -99,6 +99,7 @@ class CacheRoundTripTest extends TestCase
 
     public function test_missing_allowlist_entry_fails_before_refetching(): void
     {
+        config(['unleash.cache.strict' => true]);
         self::assertTrue(Unleash::isEnabled('test-flag'));
 
         config(['cache.serializable_classes' => array_values(array_diff(
@@ -121,7 +122,10 @@ class CacheRoundTripTest extends TestCase
 
     public function test_incomplete_typed_property_is_reported_as_a_cache_failure(): void
     {
-        config(['cache.serializable_classes' => [FlagWithTypedProperty::class]]);
+        config([
+            'unleash.cache.strict' => true,
+            'cache.serializable_classes' => [FlagWithTypedProperty::class],
+        ]);
         Cache::put(CacheKey::FEATURES, [new FlagWithTypedProperty(new stdClass())]);
 
         try {
@@ -138,7 +142,6 @@ class CacheRoundTripTest extends TestCase
 
     public function test_non_strict_check_warns_and_refetches_immediately(): void
     {
-        $this->app->instance('env', 'production');
         config(['cache.serializable_classes' => array_merge(
             [FlagWithTypedProperty::class],
             config('cache.serializable_classes'),

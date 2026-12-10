@@ -65,7 +65,7 @@ class CacheBridge implements CacheInterface
     {
         $this->delete($key);
 
-        if (config('unleash.cache.strict') ?? app()->environment('local', 'testing', 'development')) {
+        if (config('unleash.cache.strict', false)) {
             throw new IncompleteCacheEntryException($key, $classes, $exception);
         }
 

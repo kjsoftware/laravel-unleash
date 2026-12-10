@@ -27,11 +27,9 @@ class CacheBridgeTest extends TestCase
         (new ReflectionProperty(CacheBridge::class, 'reportedIncompleteClasses'))->setValue(null, []);
     }
 
-    #[DataProvider('strictEnvironments')]
-    public function test_strict_mode_discards_the_invalid_entry_and_throws(string $environment, ?bool $override): void
+    public function test_strict_mode_discards_the_invalid_entry_and_throws(): void
     {
-        $this->app->instance('env', $environment);
-        config(['unleash.cache.strict' => $override]);
+        config(['unleash.cache.strict' => true]);
         $this->putInvalidEntry();
 
         try {
@@ -44,16 +42,6 @@ class CacheBridgeTest extends TestCase
         }
 
         self::assertNull(Cache::get(CacheKey::FEATURES));
-    }
-
-    public static function strictEnvironments(): array
-    {
-        return [
-            'local' => ['local', null],
-            'testing' => ['testing', null],
-            'development' => ['development', null],
-            'explicit opt-in' => ['acceptance', true],
-        ];
     }
 
     #[DataProvider('nonStrictEnvironments')]
@@ -78,6 +66,9 @@ class CacheBridgeTest extends TestCase
     public static function nonStrictEnvironments(): array
     {
         return [
+            'local' => ['local', null],
+            'testing' => ['testing', null],
+            'development' => ['development', null],
             'production' => ['production', null],
             'explicit opt-out' => ['testing', false],
         ];

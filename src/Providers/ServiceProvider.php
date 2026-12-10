@@ -55,7 +55,7 @@ class ServiceProvider extends IlluminateServiceProvider
         $config = $this->app['config'];
         // Published cache settings replace the entire nested array in Laravel's package config merge.
         if (! $this->app->configurationIsCached() && ! $config->has('unleash.cache.strict')) {
-            $config->set('unleash.cache.strict', env('UNLEASH_CACHE_STRICT'));
+            $config->set('unleash.cache.strict', env('UNLEASH_CACHE_STRICT', false));
         }
 
         $allowed = $config->get('cache.serializable_classes');

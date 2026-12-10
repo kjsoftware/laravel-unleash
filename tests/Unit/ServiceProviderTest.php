@@ -63,19 +63,31 @@ class ServiceProviderTest extends TestCase
         ];
     }
 
-    public function test_strict_env_setting_works_with_an_old_published_cache_configuration(): void
-    {
+    #[DataProvider('strictCacheSettings')]
+    public function test_strict_configuration_defaults_to_false_and_supports_opt_in(
+        ?string $setting,
+        bool $published,
+        bool $expected,
+    ): void {
         $environment = Env::getRepository();
         $previous = $environment->get('UNLEASH_CACHE_STRICT');
-        $environment->set('UNLEASH_CACHE_STRICT', 'false');
+        if ($setting === null) {
+            $environment->clear('UNLEASH_CACHE_STRICT');
+        } else {
+            $environment->set('UNLEASH_CACHE_STRICT', $setting);
+        }
 
         try {
-            config(['unleash.cache' => ['enabled' => true, 'ttl' => 42]]);
+            if ($published) {
+                config(['unleash.cache' => ['enabled' => true, 'ttl' => 42]]);
+            }
 
             (new ServiceProvider($this->app))->register();
 
-            self::assertFalse(config('unleash.cache.strict'));
-            self::assertSame(42, config('unleash.cache.ttl'));
+            self::assertSame($expected, config('unleash.cache.strict'));
+            if ($published) {
+                self::assertSame(42, config('unleash.cache.ttl'));
+            }
         } finally {
             if ($previous === null) {
                 $environment->clear('UNLEASH_CACHE_STRICT');
@@ -83,5 +95,14 @@ class ServiceProviderTest extends TestCase
                 $environment->set('UNLEASH_CACHE_STRICT', $previous);
             }
         }
+    }
+
+    public static function strictCacheSettings(): array
+    {
+        return [
+            'package default' => [null, false, false],
+            'old published config default' => [null, true, false],
+            'old published config opt-in' => ['true', true, true],
+        ];
     }
 }

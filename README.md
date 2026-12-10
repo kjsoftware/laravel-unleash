@@ -121,11 +121,12 @@ application resolves its cache store before this provider registers, keep the DT
 in the application's own allowlist.
 
 If cached feature data cannot be deserialized, the invalid entry is discarded.
-In `local`, `testing`, and `development`, this raises `IncompleteCacheEntryException`
-instead of silently refetching the flags. Other environments warn once per set
-of incomplete classes per process and refetch the flags. Set
-`UNLEASH_CACHE_STRICT=true` or `false` to override the environment default;
-rebuild cached config after changing it.
+By default, the package warns once per set of incomplete classes per process
+and refetches the flags. Strict mode raises `IncompleteCacheEntryException` instead.
+
+**Installation action:** Set `UNLEASH_CACHE_STRICT=true` in development
+environments so cache failures are caught early. Leave it unset or `false`
+elsewhere. Rebuild cached config after changing the variable.
 
 To run the package tests, start a dedicated Redis instance and run `vendor/bin/phpunit`.
 Set `UNLEASH_TEST_REDIS_HOST` and `UNLEASH_TEST_REDIS_PORT` if it does not listen
