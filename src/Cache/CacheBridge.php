@@ -4,7 +4,9 @@ namespace JWebb\Unleash\Cache;
 
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use JWebb\Unleash\Exceptions\IncompleteCacheEntryException;
 use Psr\SimpleCache\CacheInterface;
+use TypeError;
 use Unleash\Client\Enum\CacheKey;
 
 /**
@@ -22,7 +24,21 @@ class CacheBridge implements CacheInterface
 
     public function get(string $key, mixed $default = null): mixed
     {
-        $value = Cache::memo()->get($key, $default);
+        try {
+            $value = Cache::memo()->get($key, $default);
+        } catch (TypeError $exception) {
+            // PHP throws before returning the value if an incomplete object belongs to a typed property.
+            if ($key !== CacheKey::FEATURES || ! str_starts_with(
+                $exception->getMessage(),
+                'Cannot assign __PHP_Incomplete_Class to property ',
+            )) {
+                throw $exception;
+            }
+
+            $this->handleIncompleteEntry($key, ['unknown'], $exception);
+
+            return $default;
+        }
 
         if ($key !== CacheKey::FEATURES || $value === $default) {
             return $value;
@@ -35,10 +51,25 @@ class CacheBridge implements CacheInterface
             return $value;
         }
 
-        $this->delete($key);
-        $this->reportIncompleteClasses($key, array_keys($incompleteClasses));
+        $classes = array_keys($incompleteClasses);
+        sort($classes);
+        $this->handleIncompleteEntry($key, $classes);
 
         return $default;
+    }
+
+    /**
+     * @param list<string> $classes
+     */
+    private function handleIncompleteEntry(string $key, array $classes, ?TypeError $exception = null): void
+    {
+        $this->delete($key);
+
+        if (config('unleash.cache.strict') ?? app()->environment('local', 'testing', 'development')) {
+            throw new IncompleteCacheEntryException($key, $classes, $exception);
+        }
+
+        $this->reportIncompleteClasses($key, $classes, $exception);
     }
 
     /**
@@ -63,10 +94,9 @@ class CacheBridge implements CacheInterface
     /**
      * @param list<string> $classes
      */
-    private function reportIncompleteClasses(string $key, array $classes): void
+    private function reportIncompleteClasses(string $key, array $classes, ?TypeError $exception): void
     {
-        sort($classes);
-        $fingerprint = implode(',', $classes);
+        $fingerprint = $exception?->getMessage() ?? implode(',', $classes);
 
         if (isset(self::$reportedIncompleteClasses[$fingerprint])) {
             return;
@@ -74,10 +104,15 @@ class CacheBridge implements CacheInterface
 
         self::$reportedIncompleteClasses[$fingerprint] = true;
 
-        Log::warning('Unleash feature cache contains incomplete classes; the cache entry is discarded and features are fetched again. Add these classes to cache.serializable_classes.', [
+        $context = [
             'cache_key' => $key,
             'classes' => $classes,
-        ]);
+        ];
+        if ($exception !== null) {
+            $context['deserialization_error'] = $exception->getMessage();
+        }
+
+        Log::warning('Unleash feature cache contains incomplete classes; the cache entry is discarded and features are fetched again. Add these classes to cache.serializable_classes.', $context);
     }
 
     /**
@@ -150,6 +185,10 @@ class CacheBridge implements CacheInterface
      */
     public function has(string $key): bool
     {
+        if ($key === CacheKey::FEATURES) {
+            return $this->get($key) !== null;
+        }
+
         return Cache::memo()->has($key);
     }
 }

@@ -2,6 +2,7 @@
 
 namespace JWebb\Unleash;
 
+use JWebb\Unleash\Exceptions\IncompleteCacheEntryException;
 use Unleash\Client\Configuration\Context;
 use Unleash\Client\DTO\Feature;
 use Unleash\Client\DTO\Variant;
@@ -42,6 +43,8 @@ class Unleash implements UnleashClient
     {
         try {
             return $this->client->isEnabled($featureName, $context, $default);
+        } catch (IncompleteCacheEntryException $e) {
+            throw $e;
         } catch (\Exception $e) {
             return $default;
         }
@@ -72,11 +75,13 @@ class Unleash implements UnleashClient
             }) : $mappedFeatures;
 
             return $toggles;
+        } catch (IncompleteCacheEntryException $e) {
+            throw $e;
         } catch (\Exception $e) {
             if (config('app.env') === 'development') {
-                // Throw exception
-                throw new \Exception('Unleash error: ' . $e->getMessage());
+                throw new \Exception('Unleash error: ' . $e->getMessage(), previous: $e);
             }
+
             return [];
         }
     }
@@ -106,7 +111,6 @@ class Unleash implements UnleashClient
     protected function getRepository(): UnleashRepository
     {
         $reflectionProperty = new \ReflectionProperty(get_class($this->client), 'repository');
-        $reflectionProperty->setAccessible(true);
 
         return $reflectionProperty->getValue($this->client);
     }

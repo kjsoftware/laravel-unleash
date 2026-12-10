@@ -5,6 +5,7 @@ namespace JWebb\Unleash\Providers;
 use GuzzleHttp\Client;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider as IlluminateServiceProvider;
+use JWebb\Unleash\Cache\CacheHandler;
 use JWebb\Unleash\Console\Commands\Feature\CacheFeaturesDB;
 use JWebb\Unleash\Contracts\Feature\FeatureRepositoryContract;
 use JWebb\Unleash\Contracts\Feature\FeatureServiceContract;
@@ -13,10 +14,35 @@ use JWebb\Unleash\Repositories\Feature\FeatureRepository;
 use JWebb\Unleash\Services\FeatureService;
 use JWebb\Unleash\Unleash;
 use Unleash\Client\Bootstrap\JsonSerializableBootstrapProvider;
+use Unleash\Client\DTO\DefaultConstraint;
+use Unleash\Client\DTO\DefaultFeature;
+use Unleash\Client\DTO\DefaultFeatureDependency;
+use Unleash\Client\DTO\DefaultSegment;
+use Unleash\Client\DTO\DefaultStrategy;
+use Unleash\Client\DTO\DefaultVariant;
+use Unleash\Client\DTO\DefaultVariantOverride;
+use Unleash\Client\DTO\DefaultVariantPayload;
+use Unleash\Client\DTO\Internal\UnresolvedFeature;
+use Unleash\Client\DTO\Internal\UnresolvedFeatureDependency;
+use Unleash\Client\DTO\Internal\UnresolvedVariant;
 use Unleash\Client\UnleashBuilder;
 
 class ServiceProvider extends IlluminateServiceProvider
 {
+    private const CACHE_DTOS = [
+        DefaultFeature::class,
+        DefaultStrategy::class,
+        DefaultConstraint::class,
+        DefaultSegment::class,
+        DefaultVariant::class,
+        DefaultVariantOverride::class,
+        DefaultVariantPayload::class,
+        DefaultFeatureDependency::class,
+        UnresolvedFeature::class,
+        UnresolvedFeatureDependency::class,
+        UnresolvedVariant::class,
+    ];
+
     /**
      * Register bindings in the container.
      *
@@ -25,6 +51,25 @@ class ServiceProvider extends IlluminateServiceProvider
     public function register(): void
     {
         $this->mergeConfigFrom($this->getConfigPath(), 'unleash');
+
+        $config = $this->app['config'];
+        // Published cache settings replace the entire nested array in Laravel's package config merge.
+        if (! $this->app->configurationIsCached() && ! $config->has('unleash.cache.strict')) {
+            $config->set('unleash.cache.strict', env('UNLEASH_CACHE_STRICT'));
+        }
+
+        $allowed = $config->get('cache.serializable_classes');
+        if (
+            $config->get('unleash.cache.enabled')
+            && $config->get('unleash.cache.handler') === CacheHandler::class
+            && ($allowed === false || is_array($allowed))
+        ) {
+            $dtos = array_filter(self::CACHE_DTOS, 'class_exists');
+            $config->set('cache.serializable_classes', array_values(array_unique(array_merge(
+                $allowed === false ? [] : $allowed,
+                $dtos,
+            ))));
+        }
 
         $this->commands([
             CacheFeaturesDB::class,
