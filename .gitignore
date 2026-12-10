@@ -1,7 +1,8 @@
 /vendor
 
 .phpunit.result.cache
-phpunit.xml
+/.phpunit.cache/
+/phpunit.xml
 
 composer.phar
 composer.lock

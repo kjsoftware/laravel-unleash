@@ -107,7 +107,8 @@ return [
     'cache' => [
         'enabled' => env('UNLEASH_CACHE_ENABLED', true), // Cache default enabled to use Cache handler below, bc. Unleash builder always uses cache
         'ttl' => env('UNLEASH_CACHE_TTL', 30),
-        'handler' => JWebb\Unleash\Cache\CacheHandler::class
+        'handler' => JWebb\Unleash\Cache\CacheHandler::class,
+        'strict' => env('UNLEASH_CACHE_STRICT', false),
     ],
 
 
@@ -164,7 +165,7 @@ return [
 
     'context_provider' => JWebb\Unleash\Providers\UnleashContextProvider::class,
 
-    'context_items' =>[
+    'context_items' => [
         [
             'repository' => '',//TODO Custom repository,
             'resolver' =>  '',//TODO Custom resolver,

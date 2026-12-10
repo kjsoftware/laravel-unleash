@@ -3,7 +3,10 @@
 namespace JWebb\Unleash\Cache;
 
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+use JWebb\Unleash\Exceptions\IncompleteCacheEntryException;
 use Psr\SimpleCache\CacheInterface;
+use TypeError;
 use Unleash\Client\Enum\CacheKey;
 
 /**
@@ -12,50 +15,104 @@ use Unleash\Client\Enum\CacheKey;
  */
 class CacheBridge implements CacheInterface
 {
+    /**
+     * Incomplete class names already reported by this process, to avoid flooding the log on every flag check.
+     *
+     * @var array<string, true>
+     */
+    private static array $reportedIncompleteClasses = [];
+
     public function get(string $key, mixed $default = null): mixed
     {
-        $value = Cache::memo()->get($key, $default);
+        try {
+            $value = Cache::memo()->get($key, $default);
+        } catch (TypeError $exception) {
+            // PHP throws before returning the value if an incomplete object belongs to a typed property.
+            if ($key !== CacheKey::FEATURES || ! str_starts_with(
+                $exception->getMessage(),
+                'Cannot assign __PHP_Incomplete_Class to property ',
+            )) {
+                throw $exception;
+            }
+
+            $this->handleIncompleteEntry($key, ['unknown'], $exception);
+
+            return $default;
+        }
 
         if ($key !== CacheKey::FEATURES || $value === $default) {
             return $value;
         }
 
-        if (! $this->containsIncompleteClass($value)) {
+        $incompleteClasses = [];
+        $this->collectIncompleteClasses($value, $incompleteClasses);
+
+        if ($incompleteClasses === []) {
             return $value;
         }
 
-        $this->delete($key);
+        $classes = array_keys($incompleteClasses);
+        sort($classes);
+        $this->handleIncompleteEntry($key, $classes);
 
         return $default;
     }
 
-    private function containsIncompleteClass(mixed $value): bool
+    /**
+     * @param list<string> $classes
+     */
+    private function handleIncompleteEntry(string $key, array $classes, ?TypeError $exception = null): void
+    {
+        $this->delete($key);
+
+        if (config('unleash.cache.strict', false)) {
+            throw new IncompleteCacheEntryException($key, $classes, $exception);
+        }
+
+        $this->reportIncompleteClasses($key, $classes, $exception);
+    }
+
+    /**
+     * @param array<string, true> $classes
+     */
+    private function collectIncompleteClasses(mixed $value, array &$classes): void
     {
         if ($value instanceof \__PHP_Incomplete_Class) {
-            return true;
+            $className = ((array) $value)['__PHP_Incomplete_Class_Name'] ?? 'unknown';
+            $classes[is_string($className) ? $className : 'unknown'] = true;
         }
 
-        if (is_array($value)) {
-            foreach ($value as $item) {
-                if ($this->containsIncompleteClass($item)) {
-                    return true;
-                }
-            }
-
-            return false;
+        if (! is_array($value) && ! is_object($value)) {
+            return;
         }
 
-        if (! is_object($value)) {
-            return false;
+        foreach ((array) $value as $item) {
+            $this->collectIncompleteClasses($item, $classes);
+        }
+    }
+
+    /**
+     * @param list<string> $classes
+     */
+    private function reportIncompleteClasses(string $key, array $classes, ?TypeError $exception): void
+    {
+        $fingerprint = $exception?->getMessage() ?? implode(',', $classes);
+
+        if (isset(self::$reportedIncompleteClasses[$fingerprint])) {
+            return;
         }
 
-        foreach ((array) $value as $propertyValue) {
-            if ($this->containsIncompleteClass($propertyValue)) {
-                return true;
-            }
+        self::$reportedIncompleteClasses[$fingerprint] = true;
+
+        $context = [
+            'cache_key' => $key,
+            'classes' => $classes,
+        ];
+        if ($exception !== null) {
+            $context['deserialization_error'] = $exception->getMessage();
         }
 
-        return false;
+        Log::warning('Unleash feature cache contains incomplete classes; the cache entry is discarded and features are fetched again. Add these classes to cache.serializable_classes.', $context);
     }
 
     /**
@@ -128,6 +185,10 @@ class CacheBridge implements CacheInterface
      */
     public function has(string $key): bool
     {
+        if ($key === CacheKey::FEATURES) {
+            return $this->get($key) !== null;
+        }
+
         return Cache::memo()->has($key);
     }
 }
