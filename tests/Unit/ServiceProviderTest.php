@@ -2,11 +2,11 @@
 
 namespace JWebb\Unleash\Tests\Unit;
 
-use Illuminate\Support\Env;
 use JWebb\Unleash\Cache\CacheHandler;
 use JWebb\Unleash\Providers\ServiceProvider;
 use Orchestra\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use stdClass;
 use Unleash\Client\DTO\DefaultFeature;
 
@@ -65,36 +65,27 @@ class ServiceProviderTest extends TestCase
     }
 
     #[DataProvider('strictCacheSettings')]
+    #[RunInSeparateProcess]
     public function test_strict_configuration_defaults_to_false_and_supports_opt_in(
         ?string $setting,
         bool $published,
         bool $expected,
     ): void {
-        $environment = Env::getRepository();
-        $previous = $environment->get('UNLEASH_CACHE_STRICT');
-        if ($setting === null) {
-            $environment->clear('UNLEASH_CACHE_STRICT');
-        } else {
-            $environment->set('UNLEASH_CACHE_STRICT', $setting);
+        unset($_ENV['UNLEASH_CACHE_STRICT'], $_SERVER['UNLEASH_CACHE_STRICT']);
+        putenv($setting === null ? 'UNLEASH_CACHE_STRICT' : "UNLEASH_CACHE_STRICT=$setting");
+        if ($setting !== null) {
+            $_ENV['UNLEASH_CACHE_STRICT'] = $_SERVER['UNLEASH_CACHE_STRICT'] = $setting;
         }
 
-        try {
-            if ($published) {
-                config(['unleash.cache' => ['enabled' => true, 'ttl' => 42]]);
-            }
+        if ($published) {
+            config(['unleash.cache' => ['enabled' => true, 'ttl' => 42]]);
+        }
 
-            (new ServiceProvider($this->app))->register();
+        (new ServiceProvider($this->app))->register();
 
-            self::assertSame($expected, config('unleash.cache.strict'));
-            if ($published) {
-                self::assertSame(42, config('unleash.cache.ttl'));
-            }
-        } finally {
-            if ($previous === null) {
-                $environment->clear('UNLEASH_CACHE_STRICT');
-            } else {
-                $environment->set('UNLEASH_CACHE_STRICT', $previous);
-            }
+        self::assertSame($expected, config('unleash.cache.strict'));
+        if ($published) {
+            self::assertSame(42, config('unleash.cache.ttl'));
         }
     }
 
