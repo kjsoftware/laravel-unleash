@@ -19,7 +19,7 @@ use Unleash\Client\DTO\DefaultFeature;
 use Unleash\Client\DTO\DefaultStrategy;
 use Unleash\Client\Enum\CacheKey;
 
-#[WithConfig('cache.serializable_classes', false)]
+#[WithConfig('cache.serializable_classes', [])]
 class CacheRoundTripTest extends TestCase
 {
     private array $requests = [];

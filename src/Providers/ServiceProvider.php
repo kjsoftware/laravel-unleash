@@ -62,11 +62,11 @@ class ServiceProvider extends IlluminateServiceProvider
         if (
             $config->get('unleash.cache.enabled')
             && $config->get('unleash.cache.handler') === CacheHandler::class
-            && ($allowed === false || is_array($allowed))
+            && is_array($allowed)
         ) {
             $dtos = array_filter(self::CACHE_DTOS, 'class_exists');
             $config->set('cache.serializable_classes', array_values(array_unique(array_merge(
-                $allowed === false ? [] : $allowed,
+                $allowed,
                 $dtos,
             ))));
         }

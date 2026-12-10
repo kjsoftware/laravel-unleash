@@ -115,9 +115,10 @@ See [Middleware](/docs/middleware.md)
 If the cache option is enabled, by default the component will use the Laravel Cache module. By utilizing the `UnleashCacheHandlerInterface`, you can create your own PSR-16 compatible implementation and override the `unleash.cache.handler` config value with your handler class.
 
 When the default cache handler is enabled, the provider adds the installed Unleash
-DTOs to `cache.serializable_classes` if it is `false` or an existing allowlist.
-It leaves `null` and `true` unchanged. If your
-application resolves its cache store before this provider registers, keep the DTOs
+DTOs to `cache.serializable_classes` only if it is an array. It leaves `false`,
+`null`, and `true` unchanged. To allow cached Unleash objects when the app currently
+sets `false`, configure an array allowlist (which can start empty). If your
+application resolves its cache store before this provider registers, include the DTOs
 in the application's own allowlist.
 
 If cached feature data cannot be deserialized, the invalid entry is discarded.

@@ -25,8 +25,8 @@ class ServiceProviderTest extends TestCase
         self::assertSame(array_values(array_unique($classes)), $classes);
     }
 
-    #[DataProvider('unrestrictedCacheConfigurations')]
-    public function test_unrestricted_cache_configuration_is_unchanged(?bool $allowed): void
+    #[DataProvider('nonArrayCacheConfigurations')]
+    public function test_non_array_cache_configuration_is_unchanged(?bool $allowed): void
     {
         config(['cache.serializable_classes' => $allowed]);
 
@@ -35,9 +35,9 @@ class ServiceProviderTest extends TestCase
         self::assertSame($allowed, config('cache.serializable_classes'));
     }
 
-    public static function unrestrictedCacheConfigurations(): array
+    public static function nonArrayCacheConfigurations(): array
     {
-        return ['unset' => [null], 'allow all' => [true]];
+        return ['unset' => [null], 'allow all' => [true], 'deny all' => [false]];
     }
 
     #[DataProvider('unusedDefaultCacheHandlers')]
