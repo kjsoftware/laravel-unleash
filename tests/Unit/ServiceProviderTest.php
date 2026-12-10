@@ -45,14 +45,15 @@ class ServiceProviderTest extends TestCase
         bool $enabled,
         string $handler,
     ): void {
+        $allowed = [stdClass::class];
         config([
-            'cache.serializable_classes' => false,
+            'cache.serializable_classes' => $allowed,
             'unleash.cache' => ['enabled' => $enabled, 'handler' => $handler],
         ]);
 
         (new ServiceProvider($this->app))->register();
 
-        self::assertFalse(config('cache.serializable_classes'));
+        self::assertSame($allowed, config('cache.serializable_classes'));
     }
 
     public static function unusedDefaultCacheHandlers(): array
