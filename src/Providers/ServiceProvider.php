@@ -10,6 +10,7 @@ use JWebb\Unleash\Console\Commands\Feature\CacheFeaturesDB;
 use JWebb\Unleash\Contracts\Feature\FeatureRepositoryContract;
 use JWebb\Unleash\Contracts\Feature\FeatureServiceContract;
 use JWebb\Unleash\Interfaces\UnleashCacheHandlerInterface;
+use JWebb\Unleash\Listeners\UnleashLogSubscriber;
 use JWebb\Unleash\Repositories\Feature\FeatureRepository;
 use JWebb\Unleash\Services\FeatureService;
 use JWebb\Unleash\Unleash;
@@ -97,7 +98,8 @@ class ServiceProvider extends IlluminateServiceProvider
                 ->withStrategies(...(new $strategyProvider())->getStrategies())
                 ->withAutomaticRegistrationEnabled(!! config('unleash.automatic_registration'))
                 ->withMetricsEnabled(!! config('unleash.metrics'))
-                ->withFetchingEnabled(config('unleash.fetching_enabled'));
+                ->withFetchingEnabled(config('unleash.fetching_enabled'))
+                ->withEventSubscriber(new UnleashLogSubscriber());
 
             if (!! config('features')) {
                 $builder = $builder->withBootstrapProvider(new JsonSerializableBootstrapProvider(config('features')));
@@ -115,6 +117,11 @@ class ServiceProvider extends IlluminateServiceProvider
                     (new $cacheHandler())->init(),
                     config('unleash.cache.ttl')
                 );
+
+                // A published config without this key keeps the SDK default (30 minutes).
+                if (config('unleash.cache.stale_ttl') !== null) {
+                    $builder = $builder->withStaleTtl((int) config('unleash.cache.stale_ttl'));
+                }
             }
             if (!! config('unleash.api_key')) {
                 $builder = $builder->withHeader('Authorization', config('unleash.api_key'));

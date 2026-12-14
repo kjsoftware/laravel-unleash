@@ -60,6 +60,12 @@ UNLEASH_METRICS=true
 UNLEASH_CACHE_ENABLED=true
 UNLEASH_CACHE_TTL=30
 
+# How long the last valid flag list is used when Unleash cannot be reached (seconds)
+UNLEASH_STALE_TTL=86400
+
+# Log channel for failed fetches, failed feature checks and unknown features (default channel when empty)
+UNLEASH_LOG_CHANNEL=
+
 ```
 #### App config
 Add resolver and repository to the `config/unleash.php` file
@@ -132,6 +138,20 @@ elsewhere. Rebuild cached config after changing the variable.
 To run the package tests, start a dedicated Redis instance and run `vendor/bin/phpunit`.
 Set `UNLEASH_TEST_REDIS_HOST` and `UNLEASH_TEST_REDIS_PORT` if it does not listen
 on `127.0.0.1:6379`.
+
+#### Logging and outages
+The SDK falls back silently when it cannot fetch the flag list: first to the last valid
+list (the stale cache), then to the bootstrap in `config/features.php`, and an unknown
+feature evaluates to the default. The package logs these fallbacks:
+
+- a failed fetch (unreachable server, time-out, error status) as `error`;
+- an exception caught in `isEnabled()` or `getFeatures()` as `error`, with the feature name;
+- an unknown feature as `info`, with the feature name.
+
+`UNLEASH_LOG_CHANNEL` picks the log channel; without it the application's default channel is
+used. `UNLEASH_STALE_TTL` sets how long the last valid flag list stays usable (seconds, default
+86400). A published `config/unleash.php` without `cache.stale_ttl` keeps the SDK default of 30
+minutes.
 
 #### Setting up custom strategies
 To add your own strategy, you can override or create your own Strategies Provider. A `UnleashStrategiesProviderInterface` is included for convenience. Once your custom class is build, you should modify the `unleash.strategy_provider` config value.
