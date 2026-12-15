@@ -2,8 +2,8 @@
 
 namespace JWebb\Unleash;
 
-use Illuminate\Support\Facades\Log;
 use JWebb\Unleash\Exceptions\IncompleteCacheEntryException;
+use JWebb\Unleash\Support\UnleashLog;
 use Unleash\Client\Configuration\Context;
 use Unleash\Client\DTO\Feature;
 use Unleash\Client\DTO\Variant;
@@ -47,7 +47,7 @@ class Unleash implements UnleashClient
         } catch (IncompleteCacheEntryException $e) {
             throw $e;
         } catch (\Exception $e) {
-            Log::channel(config('unleash.log_channel'))->error('Unleash: feature check failed, returning the default', [
+            UnleashLog::error('Unleash: feature check failed, returning the default', [
                 'feature' => $featureName,
                 'default' => $default,
                 'exception' => $e,
@@ -85,13 +85,13 @@ class Unleash implements UnleashClient
         } catch (IncompleteCacheEntryException $e) {
             throw $e;
         } catch (\Exception $e) {
-            Log::channel(config('unleash.log_channel'))->error('Unleash: listing features failed', [
-                'exception' => $e,
-            ]);
-
             if (config('app.env') === 'development') {
                 throw new \Exception('Unleash error: ' . $e->getMessage(), previous: $e);
             }
+
+            UnleashLog::error('Unleash: listing features failed, returning an empty list', [
+                'exception' => $e,
+            ]);
 
             return [];
         }

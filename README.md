@@ -145,13 +145,17 @@ list (the stale cache), then to the bootstrap in `config/features.php`, and an u
 feature evaluates to the default. The package logs these fallbacks:
 
 - a failed fetch (unreachable server, time-out, error status) as `error`;
-- an exception caught in `isEnabled()` or `getFeatures()` as `error`, with the feature name;
+- an exception caught in `isEnabled()` (with the feature name) or `getFeatures()` as `error`;
 - an unknown feature as `info`, with the feature name.
 
 `UNLEASH_LOG_CHANNEL` picks the log channel; without it the application's default channel is
-used. `UNLEASH_STALE_TTL` sets how long the last valid flag list stays usable (seconds, default
-86400). A published `config/unleash.php` without `cache.stale_ttl` keeps the SDK default of 30
-minutes.
+used. A logger that fails never breaks a feature check. An unknown feature is logged on every
+check, by design: it is the trace of a flag that does not exist (yet). The warning about a
+discarded cache entry (see below) still goes to the default channel.
+
+`UNLEASH_STALE_TTL` sets how long the last valid flag list stays usable (seconds, default 86400),
+also when a published `config/unleash.php` lacks `cache.stale_ttl`. An empty, zero or negative
+value keeps the SDK default of 30 minutes.
 
 #### Setting up custom strategies
 To add your own strategy, you can override or create your own Strategies Provider. A `UnleashStrategiesProviderInterface` is included for convenience. Once your custom class is build, you should modify the `unleash.strategy_provider` config value.

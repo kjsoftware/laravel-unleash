@@ -58,6 +58,9 @@ class ServiceProvider extends IlluminateServiceProvider
         if (! $this->app->configurationIsCached() && ! $config->has('unleash.cache.strict')) {
             $config->set('unleash.cache.strict', env('UNLEASH_CACHE_STRICT', false));
         }
+        if (! $this->app->configurationIsCached() && ! $config->has('unleash.cache.stale_ttl')) {
+            $config->set('unleash.cache.stale_ttl', env('UNLEASH_STALE_TTL', 86400));
+        }
 
         $allowed = $config->get('cache.serializable_classes');
         if (
@@ -117,12 +120,12 @@ class ServiceProvider extends IlluminateServiceProvider
                     (new $cacheHandler())->init(),
                     config('unleash.cache.ttl')
                 );
-
-                // A published config without this key keeps the SDK default (30 minutes).
-                if (config('unleash.cache.stale_ttl') !== null) {
-                    $builder = $builder->withStaleTtl((int) config('unleash.cache.stale_ttl'));
-                }
             }
+            $staleTtl = $this->staleTtl();
+            if ($staleTtl !== null) {
+                $builder = $builder->withStaleTtl($staleTtl);
+            }
+
             if (!! config('unleash.api_key')) {
                 $builder = $builder->withHeader('Authorization', config('unleash.api_key'));
             }
@@ -154,6 +157,21 @@ class ServiceProvider extends IlluminateServiceProvider
         Blade::if('featureDisabled', function (string $feature) {
             return !app(Unleash::class)->isEnabled($feature);
         });
+    }
+
+    /**
+     * Seconds the last valid flag list stays usable when Unleash cannot be reached. Empty, zero,
+     * negative or non-numeric keeps the SDK default: zero would switch the fallback off entirely.
+     */
+    private function staleTtl(): ?int
+    {
+        $ttl = config('unleash.cache.stale_ttl');
+
+        if (! is_numeric($ttl) || (int) $ttl <= 0) {
+            return null;
+        }
+
+        return (int) $ttl;
     }
 
     /**

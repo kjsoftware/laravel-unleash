@@ -14,6 +14,8 @@ use Monolog\Handler\TestHandler;
 use Orchestra\Testbench\TestCase;
 use RuntimeException;
 use Unleash\Client\ContextProvider\DefaultUnleashContextProvider;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Unleash\Client\Repository\UnleashRepository;
 use Unleash\Client\Unleash as UnleashClient;
 
 class LoggingTest extends TestCase
@@ -131,15 +133,108 @@ class LoggingTest extends TestCase
         self::assertTrue($this->testLog()->hasErrorThatContains('Unleash: feature check failed'));
     }
 
+    public function test_empty_log_channel_uses_the_default_channel(): void
+    {
+        config([
+            'unleash.log_channel' => '',
+            'logging.default' => 'unleash-test',
+        ]);
+        $client = $this->createStub(UnleashClient::class);
+        $client->method('isEnabled')->willThrowException(new RuntimeException('boom'));
+
+        (new Unleash($client))->isEnabled('test-flag');
+
+        self::assertTrue($this->testLog()->hasErrorThatContains('Unleash: feature check failed'));
+    }
+
+    public function test_failing_logger_does_not_break_the_feature_check(): void
+    {
+        config(['unleash.log_channel' => 'does-not-exist', 'logging.channels.emergency' => null]);
+        Log::shouldReceive('channel')->andThrow(new RuntimeException('log file not writable'));
+        $client = $this->createStub(UnleashClient::class);
+        $client->method('isEnabled')->willThrowException(new RuntimeException('boom'));
+
+        self::assertTrue((new Unleash($client))->isEnabled('test-flag', default: true));
+    }
+
+    public function test_failed_feature_listing_is_logged(): void
+    {
+        $repository = $this->createStub(UnleashRepository::class);
+        $repository->method('getFeatures')->willThrowException(new RuntimeException('Unleash unavailable'));
+
+        self::assertSame([], $this->unleashWithRepository($repository)->getFeatures());
+
+        $record = $this->firstRecord($this->testLog(), 'Unleash: listing features failed');
+        self::assertSame('ERROR', $record['level_name']);
+        self::assertSame('Unleash unavailable', $record['context']['exception']->getMessage());
+    }
+
+    public function test_failed_feature_listing_in_development_is_thrown_and_not_logged(): void
+    {
+        config(['app.env' => 'development']);
+        $repository = $this->createStub(UnleashRepository::class);
+        $repository->method('getFeatures')->willThrowException(new RuntimeException('Unleash unavailable'));
+
+        try {
+            $this->unleashWithRepository($repository)->getFeatures();
+            self::fail('Expected the error to be thrown in development.');
+        } catch (\Exception $e) {
+            self::assertSame('Unleash error: Unleash unavailable', $e->getMessage());
+        }
+
+        self::assertFalse($this->testLog()->hasErrorRecords());
+    }
+
     public function test_stale_ttl_is_taken_from_the_configuration(): void
     {
-        config(['unleash.cache.stale_ttl' => 120]);
+        self::assertSame(120, $this->staleTtlFor(120));
+        self::assertSame(120, $this->staleTtlFor('120'));
+    }
+
+    #[DataProvider('invalidStaleTtls')]
+    public function test_invalid_stale_ttl_keeps_the_sdk_default(mixed $ttl): void
+    {
+        self::assertSame(1800, $this->staleTtlFor($ttl));
+    }
+
+    public static function invalidStaleTtls(): array
+    {
+        return ['empty' => [''], 'zero' => [0], 'negative' => [-5], 'text' => ['a day']];
+    }
+
+    public function test_published_config_without_stale_ttl_gets_the_package_default(): void
+    {
+        $this->app['config']->set('unleash.cache', ['enabled' => true, 'ttl' => 30]);
+
+        (new ServiceProvider($this->app))->register();
+
+        self::assertEquals(86400, config('unleash.cache.stale_ttl'));
+    }
+
+    private function staleTtlFor(mixed $ttl): int
+    {
+        config(['unleash.cache.stale_ttl' => $ttl]);
         $this->app->forgetInstance(Unleash::class);
 
         $client = $this->app->make(Unleash::class)->client;
         $configuration = (new \ReflectionProperty($client, 'configuration'))->getValue($client);
 
-        self::assertSame(120, $configuration->getStaleTtl());
+        return $configuration->getStaleTtl();
+    }
+
+    private function unleashWithRepository(UnleashRepository $repository): Unleash
+    {
+        return new class ($this->createStub(UnleashClient::class), $repository) extends Unleash {
+            public function __construct(UnleashClient $client, private UnleashRepository $repository)
+            {
+                parent::__construct($client);
+            }
+
+            protected function getRepository(): UnleashRepository
+            {
+                return $this->repository;
+            }
+        };
     }
 
     private function testLog(): TestHandler

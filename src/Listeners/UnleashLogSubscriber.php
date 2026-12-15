@@ -2,7 +2,7 @@
 
 namespace JWebb\Unleash\Listeners;
 
-use Illuminate\Support\Facades\Log;
+use JWebb\Unleash\Support\UnleashLog;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Unleash\Client\Event\FeatureToggleNotFoundEvent;
 use Unleash\Client\Event\FetchingDataFailedEvent;
@@ -24,7 +24,7 @@ class UnleashLogSubscriber implements EventSubscriberInterface
 
     public function onFetchingDataFailed(FetchingDataFailedEvent $event): void
     {
-        Log::channel(config('unleash.log_channel'))->error('Unleash: fetching features failed', [
+        UnleashLog::error('Unleash: fetching features failed', [
             'exception' => $event->getException(),
         ]);
     }
@@ -32,7 +32,7 @@ class UnleashLogSubscriber implements EventSubscriberInterface
     public function onFeatureToggleNotFound(FeatureToggleNotFoundEvent $event): void
     {
         // An unknown feature is not an error by itself: it may not exist yet, or no longer.
-        Log::channel(config('unleash.log_channel'))->info('Unleash: feature not found', [
+        UnleashLog::info('Unleash: feature not found', [
             'feature' => $event->getFeatureName(),
         ]);
     }
