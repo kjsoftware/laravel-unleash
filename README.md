@@ -60,6 +60,12 @@ UNLEASH_METRICS=true
 UNLEASH_CACHE_ENABLED=true
 UNLEASH_CACHE_TTL=30
 
+# How long the last valid flag list is used when Unleash cannot be reached (seconds)
+UNLEASH_STALE_TTL=86400
+
+# Log channel for failed fetches, failed feature checks and unknown features (default channel when empty)
+UNLEASH_LOG_CHANNEL=
+
 ```
 #### App config
 Add resolver and repository to the `config/unleash.php` file
@@ -114,6 +120,43 @@ See [Middleware](/docs/middleware.md)
 #### Setting up a custom cache handler
 If the cache option is enabled, by default the component will use the Laravel Cache module. By utilizing the `UnleashCacheHandlerInterface`, you can create your own PSR-16 compatible implementation and override the `unleash.cache.handler` config value with your handler class.
 
+When the default cache handler is enabled, the provider adds the installed Unleash
+DTOs to `cache.serializable_classes` only if it is an array. It leaves `false`,
+`null`, and `true` unchanged. To allow cached Unleash objects when the app currently
+sets `false`, configure an array allowlist (which can start empty). If your
+application resolves its cache store before this provider registers, include the DTOs
+in the application's own allowlist.
+
+If cached feature data cannot be deserialized, the invalid entry is discarded.
+By default, the package warns once per set of incomplete classes per process
+and refetches the flags. Strict mode raises `IncompleteCacheEntryException` instead.
+
+**Installation action:** Set `UNLEASH_CACHE_STRICT=true` in development
+environments so cache failures are caught early. Leave it unset or `false`
+elsewhere. Rebuild cached config after changing the variable.
+
+To run the package tests, start a dedicated Redis instance and run `vendor/bin/phpunit`.
+Set `UNLEASH_TEST_REDIS_HOST` and `UNLEASH_TEST_REDIS_PORT` if it does not listen
+on `127.0.0.1:6379`.
+
+#### Logging and outages
+The SDK falls back silently when it cannot fetch the flag list: first to the last valid
+list (the stale cache), then to the bootstrap in `config/features.php`, and an unknown
+feature evaluates to the default. The package logs these fallbacks:
+
+- a failed fetch (unreachable server, time-out, error status) as `error`;
+- an exception caught in `isEnabled()` (with the feature name) or `getFeatures()` as `error`;
+- an unknown feature as `info`, with the feature name.
+
+`UNLEASH_LOG_CHANNEL` picks the log channel; without it the application's default channel is
+used. A logger that fails never breaks a feature check. An unknown feature is logged on every
+check, by design: it is the trace of a flag that does not exist (yet). The warning about a
+discarded cache entry (see below) still goes to the default channel.
+
+`UNLEASH_STALE_TTL` sets how long the last valid flag list stays usable (seconds, default 86400),
+also when a published `config/unleash.php` lacks `cache.stale_ttl`. An empty, zero or negative
+value keeps the SDK default of 30 minutes.
+
 #### Setting up custom strategies
 To add your own strategy, you can override or create your own Strategies Provider. A `UnleashStrategiesProviderInterface` is included for convenience. Once your custom class is build, you should modify the `unleash.strategy_provider` config value.
 
@@ -121,6 +164,9 @@ To add your own strategy, you can override or create your own Strategies Provide
 If you want to send more context by default, you can overwrite the `UnleashContextProvider`. Make sure that your class implements the `Unleash\Client\ContextProvider\UnleashContextProvider` interface (to prevent confusion with the UnleashContextProvider in this package, an option would be to alias it). After that, change the config value of `unleash.context_provider` to your custom created class.
 
 ## Usage
+
+Resolve a feature flag once at the controller, job, or service entry point. Pass
+the resulting boolean into per-item logic instead of checking the flag in a loop.
 
 Checking individual features
 ```php
