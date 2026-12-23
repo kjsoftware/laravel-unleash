@@ -10,6 +10,7 @@ use JWebb\Unleash\Console\Commands\Feature\CacheFeaturesDB;
 use JWebb\Unleash\Contracts\Feature\FeatureRepositoryContract;
 use JWebb\Unleash\Contracts\Feature\FeatureServiceContract;
 use JWebb\Unleash\Interfaces\UnleashCacheHandlerInterface;
+use JWebb\Unleash\Listeners\UnleashLogSubscriber;
 use JWebb\Unleash\Repositories\Feature\FeatureRepository;
 use JWebb\Unleash\Services\FeatureService;
 use JWebb\Unleash\Unleash;
@@ -57,6 +58,9 @@ class ServiceProvider extends IlluminateServiceProvider
         if (! $this->app->configurationIsCached() && ! $config->has('unleash.cache.strict')) {
             $config->set('unleash.cache.strict', env('UNLEASH_CACHE_STRICT', false));
         }
+        if (! $this->app->configurationIsCached() && ! $config->has('unleash.cache.stale_ttl')) {
+            $config->set('unleash.cache.stale_ttl', env('UNLEASH_STALE_TTL', 86400));
+        }
 
         $allowed = $config->get('cache.serializable_classes');
         if (
@@ -97,7 +101,8 @@ class ServiceProvider extends IlluminateServiceProvider
                 ->withStrategies(...(new $strategyProvider())->getStrategies())
                 ->withAutomaticRegistrationEnabled(!! config('unleash.automatic_registration'))
                 ->withMetricsEnabled(!! config('unleash.metrics'))
-                ->withFetchingEnabled(config('unleash.fetching_enabled'));
+                ->withFetchingEnabled(config('unleash.fetching_enabled'))
+                ->withEventSubscriber(new UnleashLogSubscriber());
 
             if (!! config('features')) {
                 $builder = $builder->withBootstrapProvider(new JsonSerializableBootstrapProvider(config('features')));
@@ -116,6 +121,11 @@ class ServiceProvider extends IlluminateServiceProvider
                     config('unleash.cache.ttl')
                 );
             }
+            $staleTtl = $this->staleTtl();
+            if ($staleTtl !== null) {
+                $builder = $builder->withStaleTtl($staleTtl);
+            }
+
             if (!! config('unleash.api_key')) {
                 $builder = $builder->withHeader('Authorization', config('unleash.api_key'));
             }
@@ -147,6 +157,21 @@ class ServiceProvider extends IlluminateServiceProvider
         Blade::if('featureDisabled', function (string $feature) {
             return !app(Unleash::class)->isEnabled($feature);
         });
+    }
+
+    /**
+     * Seconds the last valid flag list stays usable when Unleash cannot be reached. Empty, zero,
+     * negative or non-numeric keeps the SDK default: zero would switch the fallback off entirely.
+     */
+    private function staleTtl(): ?int
+    {
+        $ttl = config('unleash.cache.stale_ttl');
+
+        if (! is_numeric($ttl) || (int) $ttl <= 0) {
+            return null;
+        }
+
+        return (int) $ttl;
     }
 
     /**

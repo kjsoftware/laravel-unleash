@@ -109,7 +109,21 @@ return [
         'ttl' => env('UNLEASH_CACHE_TTL', 30),
         'handler' => JWebb\Unleash\Cache\CacheHandler::class,
         'strict' => env('UNLEASH_CACHE_STRICT', false),
+        // How long the last valid flag list stays usable when Unleash cannot be reached.
+        'stale_ttl' => env('UNLEASH_STALE_TTL', 86400),
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Log channel
+    |--------------------------------------------------------------------------
+    |
+    | Channel for failed fetches and feature checks (error) and unknown
+    | features (info). Null uses the application's default channel.
+    |
+    */
+
+    'log_channel' => env('UNLEASH_LOG_CHANNEL'),
 
 
     /*
