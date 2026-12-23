@@ -7,7 +7,7 @@
         "illuminate/cache": "^12.53 || ^13.0",
         "illuminate/support": "^12.0 || ^13.0",
         "illuminate/http": "^12.0 || ^13.0",
-        "unleash/client": "^1.8.072 || ^2",
+        "unleash/client": "^1.8.272 || ^2",
         "symfony/cache": "^5.3|^6.1",
         "symfony/event-dispatcher": "^5.0 || ^6.0 || ^7.0 || ^8.0",
         "psr/cache": "^1.0|^2.0|^3.0",
