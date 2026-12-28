@@ -135,6 +135,10 @@ return [
     | Setting the timeout settings manually will break the connection to an
     | unstable endpoint and fail early.
     |
+    | When you add a custom 'handler', wrap it in HandlerStack::create($handler).
+    | Guzzle 8 only applies the 'auth' option through the handler stack, so a
+    | bare handler sends the requests without credentials.
+    |
     */
 
     'http_client_override' => [
